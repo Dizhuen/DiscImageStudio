@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'DiscImageStudio-MCP-API-overlay.zip'
+      - '.github/workflows/apply-overlay-and-build.yml'
   workflow_dispatch:
 
 permissions:
@@ -24,7 +25,7 @@ jobs:
         shell: bash
         run: |
           if [ -f DiscImageStudio-MCP-API-overlay.zip ]; then
-            unzip -o DiscImageStudio-MCP-API-overlay.zip
+            unzip -o DiscImageStudio-MCP-API-overlay.zip -x '.github/workflows/*'
             rm -f DiscImageStudio-MCP-API-overlay.zip
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -41,3 +42,4 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       ref: ${{ needs.apply-overlay.outputs.sha }}
+      release_tag: 'v1.8.0'
