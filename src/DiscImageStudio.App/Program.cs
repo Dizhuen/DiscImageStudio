@@ -8,13 +8,18 @@ internal static class Program
     [STAThread]
     private static int Main(string[] arguments)
     {
-        if (arguments.Length == 0)
+        if (arguments.Length == 0 || IsGuiLaunchWithAutomationFlags(arguments))
         {
-            return AppHost.Run();
+            return AppHost.Run(arguments);
         }
 
         AttachToParentConsole();
         return UnifiedCommandRunner.Run(arguments);
+    }
+
+    private static bool IsGuiLaunchWithAutomationFlags(string[] arguments)
+    {
+        return arguments[0].StartsWith("--api-", StringComparison.OrdinalIgnoreCase);
     }
 
     private static void AttachToParentConsole()

@@ -1,4 +1,6 @@
+using DiscImageStudio.Automation;
 using DiscImageStudio.Burning;
+using DiscImageStudio.Services;
 using DiscImageStudio.Core;
 using DiscImageStudio.ViewModels;
 
@@ -18,6 +20,14 @@ internal static class UnifiedCommandRunner
             }
 
             string command = arguments[0].ToLowerInvariant();
+            if (AutomationCommandRunner.IsAutomationCommand(command))
+            {
+                return AutomationCommandRunner.Run(
+                    arguments,
+                    Modules,
+                    new WindowsBurnAutomationBridge());
+            }
+
             if (command is "help" or "--help" or "-h")
             {
                 return PrintHelp();
@@ -116,6 +126,12 @@ internal static class UnifiedCommandRunner
 
         Console.WriteLine(
             """
+
+            AI Automation & MCP commands:
+              mcp [--transport stdio|http] [--host 127.0.0.1] [--port 47621] [--token SECRET]
+              api [--host 127.0.0.1] [--port 47621] [--token SECRET]
+              --api-port 47621 [--api-host 127.0.0.1] [--api-token SECRET]
+                          launches the desktop GUI with the live AI REST + MCP control server enabled
 
             Developer command:
               ui-snapshot --output SCREENSHOT.png [--tab N] [--width 1366] [--height 768]

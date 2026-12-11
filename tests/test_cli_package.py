@@ -1,3 +1,4 @@
+import json
 """Smoke-test a published CLI from a working directory outside the checkout."""
 
 import shutil
@@ -34,6 +35,16 @@ def check_package(executable: Path) -> None:
 
         run("bd-generate", "--input", "input image.png", "--output", "bd.iso", "--total-sectors", "1024")
         check_size("bd.iso", 1024 * 2048)
+
+        mcp_in = "\n".join([
+            json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "ci", "version": "1.0"}}}),
+            json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+        ]) + "\n"
+        mcp_proc = subprocess.run([executable, "mcp"], cwd=work, input=mcp_in, text=True, capture_output=True, check=True)
+        mcp_lines = [json.loads(line) for line in mcp_proc.stdout.strip().splitlines()]
+        if len(mcp_lines) != 2 or len(mcp_lines[1]["result"]["tools"]) < 30:
+            raise ValueError(f"Unexpected MCP output: {mcp_proc.stdout}")
+
 
 
 if __name__ == "__main__":

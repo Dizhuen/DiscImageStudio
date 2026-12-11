@@ -12,6 +12,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using DiscImageStudio.Automation;
 using DiscImageStudio.Burning;
 using DiscImageStudio.Controls;
 using DiscImageStudio.Core;
@@ -34,6 +35,8 @@ public partial class MainWindow : Window
     private bool _isCloseFlowRunning;
     private bool _isUpdateRestarting;
     private int _projectUpdateRevision;
+    private AutomationJobManager? _liveAutomationJobs;
+    private AutomationHttpServer? _liveAutomationServer;
 
     public MainWindow()
         : this(new AppSettings(), new AppSettingsStore())
@@ -460,6 +463,7 @@ public partial class MainWindow : Window
         _shell.LivePreview.OnWindowClosed();
         _shell.Design.OnWindowClosed();
         _shell.Calibration.OnWindowClosed();
+        StopLiveAutomationServer();
     }
 
     /// <summary>XAML text follows the language revision binding; code-built strings (view
@@ -1037,4 +1041,74 @@ public partial class MainWindow : Window
             TranslateTransform.YProperty,
             new DoubleAnimation(8, 0, Motion.Base) { EasingFunction = Motion.EaseOut });
     }
+
+    internal void TryStartLiveAutomationServer(string[] arguments)
+    {
+        string? portArg = FindCliOption(arguments, "api-port")
+            ?? Environment.GetEnvironmentVariable("DISC_IMAGE_STUDIO_API_PORT");
+        if (string.IsNullOrWhiteSpace(portArg) || !int.TryParse(portArg, out int port) || port <= 0 || port > 65535)
+        {
+            return;
+        }
+
+        string host = FindCliOption(arguments, "api-host")
+            ?? Environment.GetEnvironmentVariable("DISC_IMAGE_STUDIO_API_HOST")
+            ?? "127.0.0.1";
+        string? token = FindCliOption(arguments, "api-token")
+            ?? Environment.GetEnvironmentVariable("DISC_IMAGE_STUDIO_API_TOKEN");
+
+        try
+        {
+            _liveAutomationJobs = new AutomationJobManager();
+            GuiAutomationBridge bridge = new(this, _shell, () => _settings, ApplySettings);
+            AutomationToolRegistry registry = new(ConsoleModuleRunner.Catalog, _liveAutomationJobs, bridge);
+            _liveAutomationServer = new AutomationHttpServer(registry, host, port, token);
+            _liveAutomationServer.Start();
+            _shell.AppendLog($"[AI API/MCP] Live GUI control server started on {_liveAutomationServer.BaseUrl} (MCP: /mcp, OpenAPI: /openapi.json)");
+        }
+        catch (Exception ex)
+        {
+            _shell.AppendLog($"[AI API/MCP] Failed to start live automation server: {ex.Message}");
+            StopLiveAutomationServer();
+        }
+    }
+
+    private void StopLiveAutomationServer()
+    {
+        try
+        {
+            _liveAutomationServer?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+        catch
+        {
+            // Best-effort cleanup on window close.
+        }
+        finally
+        {
+            _liveAutomationServer = null;
+            _liveAutomationJobs?.Dispose();
+            _liveAutomationJobs = null;
+        }
+    }
+
+    private static string? FindCliOption(string[] args, string key)
+    {
+        string name = "--" + key;
+        string prefix = name + "=";
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i].StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return args[i][prefix.Length..];
+            }
+
+            if (args[i].Equals(name, StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                return args[i + 1];
+            }
+        }
+
+        return null;
+    }
+
 }
