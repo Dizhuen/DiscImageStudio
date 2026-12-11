@@ -1,0 +1,46 @@
+name: publish-mcp-release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-mcp-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish-release:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download compiled artifacts and publish GitHub Release
+        shell: bash
+        run: |
+          mkdir -p release-raw release-assets
+          for name in windows-v1.8.0-win-x64 windows-v1.8.0-win-arm64 cli-v1.8.0-linux-x64 cli-v1.8.0-linux-arm64 cli-v1.8.0-osx-x64 cli-v1.8.0-osx-arm64; do
+            gh run download 48788855196 --name "$name" --dir "release-raw/$name" || true
+          done
+
+          find release-raw -type f \( -name '*.exe' -o -name '*.sha256' -o -name '*.tar.gz' \) -exec cp -v {} release-assets/ \;
+          cp -v docs/AI_API_MCP.md release-assets/AI_API_MCP.md
+
+          ls -lh release-assets/
+          if ! ls release-assets/*.exe >/dev/null 2>&1; then
+            echo "No .exe files found in downloaded artifacts!"
+            exit 1
+          fi
+
+          TAG="v1.8.0-mcp"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "Disc Image Studio v1.8.0 (Full AI Agent MCP & REST API)" \
+              --notes-file docs/AI_API_MCP.md
+          fi
