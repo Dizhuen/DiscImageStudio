@@ -1,0 +1,43 @@
+name: apply-overlay-and-build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'DiscImageStudio-MCP-API-overlay.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply-overlay:
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Unpack overlay and commit changes
+        id: commit
+        shell: bash
+        run: |
+          if [ -f DiscImageStudio-MCP-API-overlay.zip ]; then
+            unzip -o DiscImageStudio-MCP-API-overlay.zip
+            rm -f DiscImageStudio-MCP-API-overlay.zip
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            if ! git diff --cached --quiet; then
+              git commit -m "Add complete AI Agent REST API, OpenAPI 3.1, and MCP server"
+              git push origin HEAD:main
+            fi
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: apply-overlay
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: ${{ needs.apply-overlay.outputs.sha }}
